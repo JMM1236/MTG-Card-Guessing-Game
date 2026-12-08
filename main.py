@@ -1,14 +1,15 @@
 
-from scryfall_api import get_random_card
-from card import Card
+import tkinter as tk
+from gui import QuizGUI
 
 
 def main():
-    card_data = get_random_card()
 
-    card = Card(card_data)
+    window = tk.Tk()
 
-    card.display_info()
+    game = QuizGUI(window)
+
+    window.mainloop()
 
 
 if __name__ == "__main__":
