@@ -1,5 +1,10 @@
 
-from scryfall_api import get_random_card, get_card_names
+from scryfall_api import (
+    get_random_card,
+    get_card_names,
+    get_answer_cards
+)
+
 from card import Card
 from question import Question
 from player import Player
@@ -12,6 +17,8 @@ class Game:
         self.player = Player()
 
         self.card_names = []
+
+        self.answer_cards = []
 
         self.current_question = None
 
@@ -32,6 +39,10 @@ class Game:
 
             self.card_names = get_card_names()
 
+        if not self.answer_cards:
+
+            self.answer_cards = get_answer_cards()
+
         card_data = get_random_card()
 
         card = Card(card_data)
@@ -41,7 +52,10 @@ class Game:
             return None
 
         self.current_question = Question(
-            card, self.card_names
+            card,
+            self.card_names,
+            self.answer_cards,
+            card_data
         )
 
         return self.current_question
@@ -84,4 +98,3 @@ class Game:
         self.current_question = None
 
         self.answered = False
-

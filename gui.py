@@ -16,7 +16,7 @@ class QuizGUI:
         self.game = Game()
 
         self.window.title("MTG Quiz")
-        self.window.geometry("800x750")
+        self.window.geometry("900x750")
         self.window.configure(bg="#202020")
 
         # Game title
@@ -43,14 +43,27 @@ class QuizGUI:
 
         self.stats_label.pack(pady=5)
 
+        # Question category
+
+        self.category_label = tk.Label(
+            self.window,
+            text="",
+            font=("Arial", 12, "bold"),
+            bg="#202020",
+            fg="lightblue"
+        )
+
+        self.category_label.pack(pady=3)
+
         # Question label
 
         self.question_label = tk.Label(
             self.window,
-            text="What is the name of this card?",
-            font=("Arial", 18),
+            text="",
+            font=("Arial", 16),
             bg="#202020",
-            fg="white"
+            fg="white",
+            wraplength=800
         )
 
         self.question_label.pack(pady=5)
@@ -62,7 +75,7 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.image_label.pack(pady=10)
+        self.image_label.pack(pady=5)
 
         # Answer frame
 
@@ -71,7 +84,7 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.answer_frame.pack(pady=10)
+        self.answer_frame.pack(pady=5)
 
         self.answer_buttons = []
 
@@ -82,12 +95,12 @@ class QuizGUI:
             button = tk.Button(
                 self.answer_frame,
                 text="",
-                font=("Arial", 12),
+                font=("Arial", 11),
                 bg="#404040",
                 fg="white",
-                width=30,
-                height=3,
-                wraplength=240,
+                width=42,
+                height=5,
+                wraplength=320,
                 state="disabled"
             )
 
@@ -105,15 +118,15 @@ class QuizGUI:
         self.feedback_label = tk.Label(
             self.window,
             text="",
-            font=("Arial", 16),
+            font=("Arial", 13),
             bg="#202020",
             fg="white",
-            wraplength=700
+            wraplength=800
         )
 
-        self.feedback_label.pack(pady=10)
+        self.feedback_label.pack(pady=5)
 
-        # Next card / Restart game button
+        # Next Card / Restart Game button
 
         self.next_button = tk.Button(
             self.window,
@@ -125,9 +138,9 @@ class QuizGUI:
             width=15
         )
 
-        self.next_button.pack(pady=10)
+        self.next_button.pack(pady=5)
 
-        # Display initial statistics and load first question
+        # Start game
 
         self.update_stats()
 
@@ -141,6 +154,10 @@ class QuizGUI:
         )
 
         self.image_label.configure(image="")
+
+        self.category_label.configure(text="")
+
+        self.question_label.configure(text="")
 
         self.feedback_label.configure(
             text="Loading card...",
@@ -157,11 +174,11 @@ class QuizGUI:
                 bg="#404040"
             )
 
+        self.window.update_idletasks()
+
         try:
 
             question = self.game.new_question()
-
-            # Handle missing artwork
 
             if question is None:
 
@@ -175,13 +192,19 @@ class QuizGUI:
 
                 return
 
+            # Display category
+
+            self.category_label.configure(
+                text=question.category.upper()
+            )
+
             # Display question
 
             self.question_label.configure(
                 text=question.prompt
             )
 
-            # Download card artwork
+            # Download artwork
 
             response = requests.get(
                 question.card.artwork,
@@ -197,11 +220,9 @@ class QuizGUI:
                 BytesIO(response.content)
             )
 
-            image.thumbnail((500, 300))
+            image.thumbnail((500, 240))
 
             self.photo = ImageTk.PhotoImage(image)
-
-            # Display artwork
 
             self.image_label.configure(
                 image=self.photo
@@ -212,6 +233,8 @@ class QuizGUI:
             self.display_answers(question)
 
         except (requests.RequestException, OSError, ValueError) as error:
+
+            self.game.current_question = None
 
             self.feedback_label.configure(
                 text="Unable to load card. Try again."
@@ -225,8 +248,6 @@ class QuizGUI:
 
 
     def check_answer(self, selected_answer):
-
-        # Submit the player's answer
 
         is_correct = self.game.submit_answer(
             selected_answer
@@ -254,10 +275,10 @@ class QuizGUI:
             self.feedback_label.configure(
                 text="Incorrect! The answer is "
                      + correct_answer,
-                fg="red"
+                fg="salmon"
             )
 
-        # Change answer button colors
+        # Update answer button colors
 
         for button in self.answer_buttons:
 
@@ -271,11 +292,11 @@ class QuizGUI:
 
             button.configure(state="disabled")
 
-        # Update player statistics
+        # Update statistics
 
         self.update_stats()
 
-        # Check whether the game is over
+        # Check game-over condition
 
         if self.game.is_game_over():
 
@@ -283,7 +304,7 @@ class QuizGUI:
                 text=f"Correct answer: {correct_answer}\n"
                      f"Game Over! Final Score: "
                      f"{self.game.player.score}",
-                fg="red"
+                fg="salmon"
             )
 
             self.next_button.configure(
