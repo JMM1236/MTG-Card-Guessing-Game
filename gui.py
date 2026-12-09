@@ -1,6 +1,8 @@
 
 import tkinter as tk
 import requests
+import time
+import math
 
 from tkinter import messagebox
 from PIL import Image, ImageTk
@@ -15,8 +17,12 @@ class QuizGUI:
         self.window = window
         self.game = Game()
 
+        self.timer_id = None
+        self.deadline = None
+        self.time_remaining = self.game.QUESTION_TIME
+
         self.window.title("MTG Quiz")
-        self.window.geometry("900x750")
+        self.window.geometry("900x780")
         self.window.configure(bg="#202020")
 
         # Game title
@@ -42,6 +48,18 @@ class QuizGUI:
         )
 
         self.stats_label.pack(pady=5)
+
+        # Timer
+
+        self.timer_label = tk.Label(
+            self.window,
+            text="Time: 30",
+            font=("Arial", 20, "bold"),
+            bg="#202020",
+            fg="white"
+        )
+
+        self.timer_label.pack(pady=5)
 
         # Question category
 
@@ -140,6 +158,13 @@ class QuizGUI:
 
         self.next_button.pack(pady=5)
 
+        # Window closing protocol
+
+        self.window.protocol(
+            "WM_DELETE_WINDOW",
+            self.close_game
+        )
+
         # Start game
 
         self.update_stats()
@@ -148,6 +173,13 @@ class QuizGUI:
 
 
     def load_card(self):
+
+        self.stop_timer()
+
+        self.timer_label.configure(
+            text="Time: --",
+            fg="white"
+        )
 
         self.next_button.configure(
             state="disabled"
@@ -232,7 +264,15 @@ class QuizGUI:
 
             self.display_answers(question)
 
+            # Start timer after artwork loads
+
+            self.window.update_idletasks()
+
+            self.start_timer()
+
         except (requests.RequestException, OSError, ValueError) as error:
+
+            self.stop_timer()
 
             self.game.current_question = None
 
@@ -247,7 +287,118 @@ class QuizGUI:
             messagebox.showerror("Error", str(error))
 
 
+    def start_timer(self):
+
+        self.stop_timer()
+
+        self.time_remaining = self.game.QUESTION_TIME
+
+        self.deadline = (
+            time.monotonic() + self.time_remaining
+        )
+
+        self.update_timer()
+
+
+    def update_timer(self):
+
+        self.timer_id = None
+
+        if self.deadline is None or self.game.answered:
+
+            return
+
+        self.time_remaining = max(
+            0,
+            math.ceil(self.deadline - time.monotonic())
+        )
+
+        # Change timer color
+
+        if self.time_remaining <= 5:
+
+            color = "red"
+
+        elif self.time_remaining <= 10:
+
+            color = "yellow"
+
+        else:
+
+            color = "white"
+
+        self.timer_label.configure(
+            text=f"Time: {self.time_remaining}",
+            fg=color
+        )
+
+        # Check whether time has expired
+
+        if self.time_remaining <= 0:
+
+            self.handle_timeout()
+
+            return
+
+        # Schedule the next timer update
+
+        self.timer_id = self.window.after(
+            100,
+            self.update_timer
+        )
+
+
+    def stop_timer(self):
+
+        if self.timer_id is not None:
+
+            self.window.after_cancel(self.timer_id)
+
+            self.timer_id = None
+
+        self.deadline = None
+
+
+    def handle_timeout(self):
+
+        self.stop_timer()
+
+        if not self.game.time_expired():
+
+            return
+
+        self.time_remaining = 0
+
+        self.timer_label.configure(
+            text="Time: 0",
+            fg="red"
+        )
+
+        correct_answer = (
+            self.game.current_question.correct_answer
+        )
+
+        self.feedback_label.configure(
+            text=f"Time's up! The answer is {correct_answer}",
+            fg="salmon"
+        )
+
+        self.finish_question()
+
+
     def check_answer(self, selected_answer):
+
+        if self.deadline is None:
+
+            return
+
+        # Prevent answers after the deadline
+
+        if time.monotonic() >= self.deadline:
+
+            self.handle_timeout()
+
+            return
 
         is_correct = self.game.submit_answer(
             selected_answer
@@ -256,6 +407,8 @@ class QuizGUI:
         if is_correct is None:
 
             return
+
+        self.stop_timer()
 
         correct_answer = (
             self.game.current_question.correct_answer
@@ -278,6 +431,15 @@ class QuizGUI:
                 fg="salmon"
             )
 
+        self.finish_question(selected_answer)
+
+
+    def finish_question(self, selected_answer=None):
+
+        correct_answer = (
+            self.game.current_question.correct_answer
+        )
+
         # Update answer button colors
 
         for button in self.answer_buttons:
@@ -292,7 +454,7 @@ class QuizGUI:
 
             button.configure(state="disabled")
 
-        # Update statistics
+        # Update player statistics
 
         self.update_stats()
 
@@ -300,8 +462,12 @@ class QuizGUI:
 
         if self.game.is_game_over():
 
+            previous_feedback = self.feedback_label.cget(
+                "text"
+            )
+
             self.feedback_label.configure(
-                text=f"Correct answer: {correct_answer}\n"
+                text=f"{previous_feedback}\n"
                      f"Game Over! Final Score: "
                      f"{self.game.player.score}",
                 fg="salmon"
@@ -348,6 +514,8 @@ class QuizGUI:
 
     def next_action(self):
 
+        self.stop_timer()
+
         if self.game.is_game_over():
 
             self.game.restart()
@@ -359,3 +527,10 @@ class QuizGUI:
             self.update_stats()
 
         self.load_card()
+
+
+    def close_game(self):
+
+        self.stop_timer()
+
+        self.window.destroy()

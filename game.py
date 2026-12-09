@@ -12,6 +12,8 @@ from player import Player
 
 class Game:
 
+    QUESTION_TIME = 20
+
     def __init__(self):
 
         self.player = Player()
@@ -84,6 +86,23 @@ class Game:
         self.answered = True
 
         return is_correct
+
+
+    def time_expired(self):
+
+        if self.is_game_over():
+
+            return False
+
+        if self.current_question is None or self.answered:
+
+            return False
+
+        self.player.record_answer(False)
+
+        self.answered = True
+
+        return True
 
 
     def is_game_over(self):
