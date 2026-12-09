@@ -29,13 +29,17 @@ class Question:
 
 
     def __init__(self, card, card_names,
-                 answer_cards, card_data):
+                 answer_cards, card_data,
+                 categories=None):
 
         self.card = card
 
         available_questions = []
 
-        for category in self.PROMPTS:
+        if categories is None:
+            categories = self.PROMPTS.keys()
+
+        for category in categories:
 
             correct_values = self.get_values(
                 card_data, category
@@ -81,11 +85,10 @@ class Question:
             incorrect_pool
         )
 
-        # Rarity and flavor text can vary by printing
-
         if category in ("Rarity", "Flavor Text"):
 
             set_name = card_data.get("set_name", "")
+
             collector_number = card_data.get(
                 "collector_number", ""
             )

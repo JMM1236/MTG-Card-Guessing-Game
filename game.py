@@ -1,4 +1,6 @@
 
+import random
+
 from scryfall_api import (
     get_random_card,
     get_card_names,
@@ -12,19 +14,110 @@ from player import Player
 
 class Game:
 
-    QUESTION_TIME = 20
+    DIFFICULTIES = {
+        "Easy": {
+            "time": 25,
+            "categories": [
+                "Name",
+                "Color",
+                "Rarity"
+            ]
+        },
+
+        "Normal": {
+            "time": 15,
+            "categories": list(Question.PROMPTS)
+        },
+
+        "Hard": {
+            "time": 10,
+            "categories": [
+                "Mana Cost",
+                "Type",
+                "Power",
+                "Toughness",
+                "Ability",
+                "Rules Text",
+                "Flavor Text"
+            ]
+        }
+    }
+
 
     def __init__(self):
 
         self.player = Player()
 
+        self.difficulty = "Normal"
+
+        self.selected_set = None
+
         self.card_names = []
 
         self.answer_cards = []
 
+        self.card_cache = {}
+
         self.current_question = None
 
         self.answered = False
+
+
+    @property
+    def question_time(self):
+
+        return self.DIFFICULTIES[
+            self.difficulty
+        ]["time"]
+
+
+    def configure_settings(self, difficulty, set_code):
+
+        if difficulty not in self.DIFFICULTIES:
+
+            raise ValueError("Invalid difficulty.")
+
+        self.difficulty = difficulty
+
+        self.selected_set = set_code
+
+        self.restart()
+
+
+    def load_card_pool(self):
+
+        if self.selected_set in self.card_cache:
+
+            self.card_names, self.answer_cards = (
+                self.card_cache[self.selected_set]
+            )
+
+            return
+
+        if self.selected_set is None:
+
+            card_names = get_card_names()
+
+            answer_cards = get_answer_cards()
+
+        else:
+
+            answer_cards = get_answer_cards(
+                self.selected_set
+            )
+
+            card_names = list(dict.fromkeys(
+                data["name"] for data in answer_cards
+            ))
+
+        self.card_names = card_names
+
+        self.answer_cards = answer_cards
+
+        self.card_cache[self.selected_set] = (
+            card_names,
+            answer_cards
+        )
 
 
     def new_question(self):
@@ -37,30 +130,52 @@ class Game:
 
         self.answered = False
 
-        if not self.card_names:
+        self.load_card_pool()
 
-            self.card_names = get_card_names()
+        categories = self.DIFFICULTIES[
+            self.difficulty
+        ]["categories"]
 
-        if not self.answer_cards:
+        if self.selected_set is None:
 
-            self.answer_cards = get_answer_cards()
+            candidates = (
+                get_random_card() for _ in range(3)
+            )
 
-        card_data = get_random_card()
+        else:
 
-        card = Card(card_data)
+            candidates = random.sample(
+                self.answer_cards,
+                min(12, len(self.answer_cards))
+            )
 
-        if not card.artwork:
+        for card_data in candidates:
 
-            return None
+            card = Card(card_data)
 
-        self.current_question = Question(
-            card,
-            self.card_names,
-            self.answer_cards,
-            card_data
-        )
+            if not card.artwork:
 
-        return self.current_question
+                continue
+
+            try:
+
+                question = Question(
+                    card,
+                    self.card_names,
+                    self.answer_cards,
+                    card_data,
+                    categories
+                )
+
+            except ValueError:
+
+                continue
+
+            self.current_question = question
+
+            return question
+
+        return None
 
 
     def submit_answer(self, selected_answer):

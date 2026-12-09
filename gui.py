@@ -4,10 +4,11 @@ import requests
 import time
 import math
 
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 from PIL import Image, ImageTk
 from io import BytesIO
 from game import Game
+from scryfall_api import get_sets
 
 
 class QuizGUI:
@@ -19,10 +20,13 @@ class QuizGUI:
 
         self.timer_id = None
         self.deadline = None
-        self.time_remaining = self.game.QUESTION_TIME
+        self.time_remaining = self.game.question_time
+
+        self.set_options = {"All Sets": None}
+        self.active_set_name = "All Sets"
 
         self.window.title("MTG Quiz")
-        self.window.geometry("900x780")
+        self.window.geometry("900x800")
         self.window.configure(bg="#202020")
 
         # Game title
@@ -35,7 +39,96 @@ class QuizGUI:
             fg="white"
         )
 
-        self.title_label.pack(pady=10)
+        self.title_label.pack(pady=8)
+
+        # Settings frame
+
+        self.settings_frame = tk.Frame(
+            self.window,
+            bg="#202020"
+        )
+
+        self.settings_frame.pack(pady=5)
+
+        # Difficulty selection
+
+        tk.Label(
+            self.settings_frame,
+            text="Difficulty:",
+            font=("Arial", 11),
+            bg="#202020",
+            fg="white"
+        ).grid(row=0, column=0, padx=5)
+
+        self.difficulty_var = tk.StringVar(
+            value="Normal"
+        )
+
+        self.difficulty_dropdown = ttk.Combobox(
+            self.settings_frame,
+            textvariable=self.difficulty_var,
+            values=list(Game.DIFFICULTIES),
+            state="readonly",
+            width=10
+        )
+
+        self.difficulty_dropdown.grid(
+            row=0, column=1, padx=5
+        )
+
+        # Card set selection
+
+        tk.Label(
+            self.settings_frame,
+            text="Set:",
+            font=("Arial", 11),
+            bg="#202020",
+            fg="white"
+        ).grid(row=0, column=2, padx=5)
+
+        self.set_var = tk.StringVar(
+            value="All Sets"
+        )
+
+        self.set_dropdown = ttk.Combobox(
+            self.settings_frame,
+            textvariable=self.set_var,
+            values=["All Sets"],
+            state="readonly",
+            width=40
+        )
+
+        self.set_dropdown.grid(
+            row=0, column=3, padx=5
+        )
+
+        # Apply settings / New Game button
+
+        self.new_game_button = tk.Button(
+            self.settings_frame,
+            text="New Game",
+            font=("Arial", 11),
+            bg="#404040",
+            fg="white",
+            command=self.apply_settings
+        )
+
+        self.new_game_button.grid(
+            row=0, column=4, padx=5
+        )
+
+        # Active settings
+
+        self.active_settings_label = tk.Label(
+            self.window,
+            text="",
+            font=("Arial", 11),
+            bg="#202020",
+            fg="lightgray",
+            wraplength=800
+        )
+
+        self.active_settings_label.pack(pady=3)
 
         # Player statistics
 
@@ -47,19 +140,19 @@ class QuizGUI:
             fg="gold"
         )
 
-        self.stats_label.pack(pady=5)
+        self.stats_label.pack(pady=3)
 
         # Timer
 
         self.timer_label = tk.Label(
             self.window,
-            text="Time: 30",
+            text="Time: --",
             font=("Arial", 20, "bold"),
             bg="#202020",
             fg="white"
         )
 
-        self.timer_label.pack(pady=5)
+        self.timer_label.pack(pady=3)
 
         # Question category
 
@@ -71,7 +164,7 @@ class QuizGUI:
             fg="lightblue"
         )
 
-        self.category_label.pack(pady=3)
+        self.category_label.pack(pady=2)
 
         # Question label
 
@@ -84,7 +177,7 @@ class QuizGUI:
             wraplength=800
         )
 
-        self.question_label.pack(pady=5)
+        self.question_label.pack(pady=3)
 
         # Card artwork
 
@@ -93,7 +186,7 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.image_label.pack(pady=5)
+        self.image_label.pack(pady=3)
 
         # Answer frame
 
@@ -126,7 +219,7 @@ class QuizGUI:
                 row=i // 2,
                 column=i % 2,
                 padx=10,
-                pady=5
+                pady=4
             )
 
             self.answer_buttons.append(button)
@@ -142,7 +235,7 @@ class QuizGUI:
             wraplength=800
         )
 
-        self.feedback_label.pack(pady=5)
+        self.feedback_label.pack(pady=3)
 
         # Next Card / Restart Game button
 
@@ -166,6 +259,65 @@ class QuizGUI:
         )
 
         # Start game
+
+        self.window.update_idletasks()
+
+        self.load_sets()
+
+        self.update_stats()
+
+        self.load_card()
+
+
+    def load_sets(self):
+
+        try:
+
+            sets = get_sets()
+
+            for card_set in sets:
+
+                name = card_set["name"]
+                code = card_set["code"]
+
+                label = f"{name} ({code.upper()})"
+
+                self.set_options[label] = code
+
+            self.set_dropdown.configure(
+                values=list(self.set_options.keys())
+            )
+
+        except (requests.RequestException, ValueError) as error:
+
+            messagebox.showwarning(
+                "Set Loading Error",
+                "Unable to load card sets.\n"
+                "All Sets mode is still available.\n\n"
+                + str(error)
+            )
+
+
+    def apply_settings(self):
+
+        self.stop_timer()
+
+        difficulty = self.difficulty_var.get()
+
+        set_name = self.set_var.get()
+
+        set_code = self.set_options[set_name]
+
+        self.active_set_name = set_name
+
+        self.game.configure_settings(
+            difficulty,
+            set_code
+        )
+
+        self.next_button.configure(
+            text="Next Card"
+        )
 
         self.update_stats()
 
@@ -196,8 +348,6 @@ class QuizGUI:
             fg="white"
         )
 
-        # Reset answer buttons
-
         for button in self.answer_buttons:
 
             button.configure(
@@ -215,7 +365,8 @@ class QuizGUI:
             if question is None:
 
                 self.feedback_label.configure(
-                    text="Artwork unavailable. Try another card."
+                    text="No playable card found. "
+                         "Try again or select another set."
                 )
 
                 self.next_button.configure(
@@ -224,19 +375,13 @@ class QuizGUI:
 
                 return
 
-            # Display category
-
             self.category_label.configure(
                 text=question.category.upper()
             )
 
-            # Display question
-
             self.question_label.configure(
                 text=question.prompt
             )
-
-            # Download artwork
 
             response = requests.get(
                 question.card.artwork,
@@ -246,13 +391,11 @@ class QuizGUI:
 
             response.raise_for_status()
 
-            # Open and resize artwork
-
             image = Image.open(
                 BytesIO(response.content)
             )
 
-            image.thumbnail((500, 240))
+            image.thumbnail((500, 220))
 
             self.photo = ImageTk.PhotoImage(image)
 
@@ -263,8 +406,6 @@ class QuizGUI:
             self.feedback_label.configure(text="")
 
             self.display_answers(question)
-
-            # Start timer after artwork loads
 
             self.window.update_idletasks()
 
@@ -277,7 +418,8 @@ class QuizGUI:
             self.game.current_question = None
 
             self.feedback_label.configure(
-                text="Unable to load card. Try again."
+                text="Unable to load card. "
+                     "Try again or select another set."
             )
 
             self.next_button.configure(
@@ -291,7 +433,7 @@ class QuizGUI:
 
         self.stop_timer()
 
-        self.time_remaining = self.game.QUESTION_TIME
+        self.time_remaining = self.game.question_time
 
         self.deadline = (
             time.monotonic() + self.time_remaining
@@ -313,8 +455,6 @@ class QuizGUI:
             math.ceil(self.deadline - time.monotonic())
         )
 
-        # Change timer color
-
         if self.time_remaining <= 5:
 
             color = "red"
@@ -332,15 +472,11 @@ class QuizGUI:
             fg=color
         )
 
-        # Check whether time has expired
-
         if self.time_remaining <= 0:
 
             self.handle_timeout()
 
             return
-
-        # Schedule the next timer update
 
         self.timer_id = self.window.after(
             100,
@@ -392,8 +528,6 @@ class QuizGUI:
 
             return
 
-        # Prevent answers after the deadline
-
         if time.monotonic() >= self.deadline:
 
             self.handle_timeout()
@@ -413,8 +547,6 @@ class QuizGUI:
         correct_answer = (
             self.game.current_question.correct_answer
         )
-
-        # Display feedback
 
         if is_correct:
 
@@ -440,8 +572,6 @@ class QuizGUI:
             self.game.current_question.correct_answer
         )
 
-        # Update answer button colors
-
         for button in self.answer_buttons:
 
             if button.cget("text") == correct_answer:
@@ -454,11 +584,7 @@ class QuizGUI:
 
             button.configure(state="disabled")
 
-        # Update player statistics
-
         self.update_stats()
-
-        # Check game-over condition
 
         if self.game.is_game_over():
 
@@ -509,6 +635,11 @@ class QuizGUI:
             text=f"Score: {player.score} | "
                  f"Lives: {player.lives} | "
                  f"Streak: {player.streak}"
+        )
+
+        self.active_settings_label.configure(
+            text=f"Difficulty: {self.game.difficulty} | "
+                 f"Set: {self.active_set_name}"
         )
 
 

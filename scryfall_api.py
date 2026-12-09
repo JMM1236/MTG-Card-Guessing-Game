@@ -2,6 +2,8 @@
 import requests
 import time
 
+from datetime import date
+
 
 URL = "https://api.scryfall.com"
 
@@ -11,6 +13,8 @@ HEADERS = {
 }
 
 last_request = 0.0
+
+BASE_QUERY = "game:paper lang:en"
 
 
 def api_request(endpoint, params=None):
@@ -40,7 +44,7 @@ def get_random_card():
 
     return api_request(
         "/cards/random",
-        params={"q": "game:paper lang:en"}
+        params={"q": BASE_QUERY}
     )
 
 
@@ -51,15 +55,75 @@ def get_card_names():
     return data["data"]
 
 
-def get_answer_cards():
+def get_answer_cards(set_code=None):
 
-    data = api_request(
-        "/cards/search",
-        params={
-            "q": "game:paper lang:en",
-            "order": "edhrec",
-            "unique": "cards"
-        }
+    query = BASE_QUERY
+
+    if set_code:
+        query += f" set:{set_code}"
+
+    cards = []
+    page = 1
+
+    while True:
+
+        data = api_request(
+            "/cards/search",
+            params={
+                "q": query,
+                "order": "set" if set_code else "edhrec",
+                "unique": "cards",
+                "page": page
+            }
+        )
+
+        cards.extend(data["data"])
+
+        if not set_code or not data.get("has_more"):
+            break
+
+        page += 1
+
+    return cards
+
+
+def get_sets():
+
+    data = api_request("/sets")
+
+    allowed_types = {
+        "core",
+        "expansion",
+        "masters",
+        "commander",
+        "draft_innovation",
+        "starter"
+    }
+
+    today = date.today().isoformat()
+
+    sets = []
+
+    for card_set in data["data"]:
+
+        if card_set.get("digital"):
+            continue
+
+        if card_set.get("set_type") not in allowed_types:
+            continue
+
+        if card_set.get("card_count", 0) < 4:
+            continue
+
+        released = card_set.get("released_at")
+
+        if not released or released > today:
+            continue
+
+        sets.append(card_set)
+
+    sets.sort(
+        key=lambda card_set: card_set["name"].lower()
     )
 
-    return data["data"]
+    return sets
