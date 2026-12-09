@@ -3,18 +3,21 @@ import tkinter as tk
 import requests
 import time
 import math
+import sqlite3
 
 from tkinter import messagebox, ttk
 from PIL import Image, ImageTk
 from io import BytesIO
 from game import Game
 from scryfall_api import get_sets
+from database import save_score, get_personal_best
 
 
 class QuizGUI:
 
     BG = "#202020"
     BUTTON_BG = "#404040"
+
 
     def __init__(self, window):
 
@@ -50,7 +53,6 @@ class QuizGUI:
         self.stop_timer()
 
         if self.screen is not None:
-
             self.screen.destroy()
 
         self.screen = tk.Frame(
@@ -101,7 +103,7 @@ class QuizGUI:
 
     # Main menu
 
-    def show_menu(self):
+    def show_menu(self, difficulty=None, set_name=None):
 
         self.clear_screen()
 
@@ -111,23 +113,25 @@ class QuizGUI:
             size=36,
             color="gold",
             bold=True
-        ).pack(pady=(70, 10))
+        ).pack(pady=(70, 8))
 
         self.create_label(
             self.screen,
             text="Test your Magic: The Gathering knowledge",
             size=16,
             color="lightgray"
-        ).pack(pady=(0, 35))
+        ).pack(pady=(0, 20))
+
+        # Difficulty selection
 
         self.create_label(
             self.screen,
             text="Select Difficulty",
             size=16
-        ).pack(pady=5)
+        ).pack(pady=(12, 5))
 
         self.difficulty_var = tk.StringVar(
-            value=self.game.difficulty
+            value=difficulty or self.game.difficulty
         )
 
         self.difficulty_dropdown = ttk.Combobox(
@@ -141,14 +145,16 @@ class QuizGUI:
 
         self.difficulty_dropdown.pack(pady=5)
 
+        # Card set selection
+
         self.create_label(
             self.screen,
             text="Select Card Set",
             size=16
-        ).pack(pady=(20, 5))
+        ).pack(pady=(12, 5))
 
         self.set_var = tk.StringVar(
-            value=self.active_set_name
+            value=set_name or self.active_set_name
         )
 
         self.set_dropdown = ttk.Combobox(
@@ -162,23 +168,30 @@ class QuizGUI:
 
         self.set_dropdown.pack(pady=5)
 
+        # Menu buttons
+
         self.create_button(
             self.screen,
             text="Start Game",
             command=self.start_game,
             color="#397a49"
-        ).pack(pady=(35, 10), ipady=8)
+        ).pack(pady=(20, 5), ipady=6)
+
+        self.create_button(
+            self.screen,
+            text="Personal Best",
+            command=self.show_personal_best
+        ).pack(pady=5, ipady=6)
 
         self.create_button(
             self.screen,
             text="Exit",
             command=self.close_game
-        ).pack(pady=10, ipady=8)
+        ).pack(pady=5, ipady=6)
 
         self.window.update_idletasks()
 
         if not self.sets_loaded:
-
             self.load_sets()
 
 
@@ -186,9 +199,7 @@ class QuizGUI:
 
         try:
 
-            sets = get_sets()
-
-            for card_set in sets:
+            for card_set in get_sets():
 
                 name = card_set["name"]
                 code = card_set["code"]
@@ -207,7 +218,7 @@ class QuizGUI:
 
             messagebox.showwarning(
                 "Set Loading Error",
-                "Unable to load card sets.\n"
+                "Unable to load card sets. "
                 "All Sets mode is still available.\n\n"
                 + str(error)
             )
@@ -246,15 +257,15 @@ class QuizGUI:
 
         # Navigation buttons
 
-        self.navigation_frame = tk.Frame(
+        navigation_frame = tk.Frame(
             self.screen,
             bg=self.BG
         )
 
-        self.navigation_frame.pack(pady=3)
+        navigation_frame.pack(pady=3)
 
         self.create_button(
-            self.navigation_frame,
+            navigation_frame,
             text="Main Menu",
             command=self.show_menu,
             width=14,
@@ -262,7 +273,7 @@ class QuizGUI:
         ).pack(side="left", padx=5)
 
         self.create_button(
-            self.navigation_frame,
+            navigation_frame,
             text="Restart",
             command=self.restart_game,
             width=14,
@@ -273,7 +284,6 @@ class QuizGUI:
 
         self.active_settings_label = self.create_label(
             self.screen,
-            text="",
             size=11,
             color="lightgray"
         )
@@ -447,7 +457,8 @@ class QuizGUI:
             if question is None:
 
                 self.feedback_label.configure(
-                    text="No playable card found. Try again."
+                    text="No playable card found. "
+                         "Try again or choose another set."
                 )
 
                 self.next_button.configure(
@@ -518,11 +529,11 @@ class QuizGUI:
 
     def display_answers(self, question):
 
-        for i in range(4):
+        for i, button in enumerate(self.answer_buttons):
 
             answer = question.answers[i]
 
-            self.answer_buttons[i].configure(
+            button.configure(
                 text=answer,
                 bg=self.BUTTON_BG,
                 fg="white",
@@ -552,7 +563,6 @@ class QuizGUI:
         self.timer_id = None
 
         if self.deadline is None or self.game.answered:
-
             return
 
         self.time_remaining = max(
@@ -609,7 +619,6 @@ class QuizGUI:
         self.stop_timer()
 
         if not self.game.time_expired():
-
             return
 
         self.time_remaining = 0
@@ -636,7 +645,6 @@ class QuizGUI:
     def use_powerup(self, powerup):
 
         if self.deadline is None:
-
             return
 
         if time.monotonic() >= self.deadline:
@@ -646,7 +654,6 @@ class QuizGUI:
             return
 
         if not self.game.use_powerup(powerup):
-
             return
 
         correct_answer = (
@@ -682,7 +689,6 @@ class QuizGUI:
     def check_answer(self, selected_answer):
 
         if self.deadline is None:
-
             return
 
         if time.monotonic() >= self.deadline:
@@ -696,7 +702,6 @@ class QuizGUI:
         )
 
         if is_correct is None:
-
             return
 
         correct_answer = (
@@ -754,7 +759,12 @@ class QuizGUI:
                 "text"
             )
 
-            self.show_game_over(feedback)
+            status = self.save_game_score()
+
+            self.show_game_over(
+                feedback,
+                status
+            )
 
         else:
 
@@ -779,9 +789,168 @@ class QuizGUI:
         )
 
 
+    # Database and personal best
+
+    def save_game_score(self):
+
+        try:
+
+            updated = save_score(
+                self.game.difficulty,
+                self.game.selected_set,
+                self.game.player
+            )
+
+            best = get_personal_best(
+                self.game.difficulty,
+                self.game.selected_set
+            )
+
+            if updated:
+
+                message = "New personal best!"
+
+            else:
+
+                message = "Personal best unchanged."
+
+            return f"{message} High Score: {best[0]:,}"
+
+        except sqlite3.Error as error:
+
+            return f"Unable to update personal best: {error}"
+
+
+    def show_personal_best(self):
+
+        difficulty = self.difficulty_var.get()
+
+        set_name = self.set_var.get()
+
+        set_code = self.set_options[set_name]
+
+        self.clear_screen()
+
+        self.create_label(
+            self.screen,
+            text="Personal Best",
+            size=36,
+            color="gold",
+            bold=True
+        ).pack(pady=(55, 10))
+
+        self.create_label(
+            self.screen,
+            text=f"{difficulty} | {set_name}",
+            size=14,
+            color="lightgray"
+        ).pack(pady=5)
+
+        try:
+
+            best = get_personal_best(
+                difficulty,
+                set_code
+            )
+
+        except sqlite3.Error as error:
+
+            self.create_label(
+                self.screen,
+                text=f"Unable to load score: {error}",
+                size=13,
+                color="salmon"
+            ).pack(pady=20)
+
+        else:
+
+            if best is None:
+
+                self.create_label(
+                    self.screen,
+                    text="No completed games for these settings yet.",
+                    size=14,
+                    color="lightgray"
+                ).pack(pady=25)
+
+            else:
+
+                score, correct, incorrect, streak = best
+
+                total = correct + incorrect
+
+                accuracy = (
+                    correct / total * 100
+                    if total else 0
+                )
+
+                self.create_label(
+                    self.screen,
+                    text="High Score",
+                    size=18
+                ).pack(pady=(25, 0))
+
+                self.create_label(
+                    self.screen,
+                    text=f"{score:,}",
+                    size=42,
+                    color="gold",
+                    bold=True
+                ).pack(pady=5)
+
+                stats_frame = tk.Frame(
+                    self.screen,
+                    bg=self.BG
+                )
+
+                stats_frame.pack(pady=15)
+
+                statistics = [
+                    ("Correct Answers", correct),
+                    ("Incorrect Answers", incorrect),
+                    ("Best Streak", streak),
+                    ("Accuracy", f"{accuracy:.1f}%")
+                ]
+
+                for i, (label, value) in enumerate(statistics):
+
+                    self.create_label(
+                        stats_frame,
+                        text=label,
+                        size=14
+                    ).grid(
+                        row=i,
+                        column=0,
+                        padx=20,
+                        pady=5,
+                        sticky="w"
+                    )
+
+                    self.create_label(
+                        stats_frame,
+                        text=str(value),
+                        size=14,
+                        color="gold"
+                    ).grid(
+                        row=i,
+                        column=1,
+                        padx=20,
+                        pady=5
+                    )
+
+        self.create_button(
+            self.screen,
+            text="Main Menu",
+            command=lambda: self.show_menu(
+                difficulty,
+                set_name
+            )
+        ).pack(pady=20, ipady=6)
+
+
     # Game-over screen
 
-    def show_game_over(self, feedback=""):
+    def show_game_over(self, feedback="", save_status=""):
 
         self.clear_screen()
 
@@ -794,7 +963,7 @@ class QuizGUI:
 
         accuracy = (
             player.correct_answers / total_answers * 100
-            if total_answers > 0 else 0
+            if total_answers else 0
         )
 
         self.create_label(
@@ -803,7 +972,7 @@ class QuizGUI:
             size=36,
             color="salmon",
             bold=True
-        ).pack(pady=(30, 5))
+        ).pack(pady=(25, 5))
 
         self.create_label(
             self.screen,
@@ -840,12 +1009,12 @@ class QuizGUI:
             color="lightgray"
         ).pack(pady=2)
 
-        self.stats_frame = tk.Frame(
+        stats_frame = tk.Frame(
             self.screen,
             bg=self.BG
         )
 
-        self.stats_frame.pack(pady=12)
+        stats_frame.pack(pady=8)
 
         statistics = [
             ("Correct Answers", player.correct_answers),
@@ -857,19 +1026,19 @@ class QuizGUI:
         for i, (label, value) in enumerate(statistics):
 
             self.create_label(
-                self.stats_frame,
+                stats_frame,
                 text=label,
                 size=14
             ).grid(
                 row=i,
                 column=0,
                 padx=20,
-                pady=5,
+                pady=4,
                 sticky="w"
             )
 
             self.create_label(
-                self.stats_frame,
+                stats_frame,
                 text=str(value),
                 size=14,
                 color="gold"
@@ -877,15 +1046,26 @@ class QuizGUI:
                 row=i,
                 column=1,
                 padx=20,
-                pady=5
+                pady=4
             )
+
+        # Personal best status
+
+        self.create_label(
+            self.screen,
+            text=save_status,
+            size=12,
+            color="lightgray"
+        ).pack(pady=5)
+
+        # Game-over buttons
 
         self.create_button(
             self.screen,
             text="Play Again",
             command=self.restart_game,
             color="#397a49"
-        ).pack(pady=(10, 5), ipady=6)
+        ).pack(pady=5, ipady=6)
 
         self.create_button(
             self.screen,
