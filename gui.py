@@ -26,7 +26,7 @@ class QuizGUI:
         self.active_set_name = "All Sets"
 
         self.window.title("MTG Quiz")
-        self.window.geometry("900x800")
+        self.window.geometry("920x780")
         self.window.configure(bg="#202020")
 
         # Game title
@@ -39,7 +39,7 @@ class QuizGUI:
             fg="white"
         )
 
-        self.title_label.pack(pady=8)
+        self.title_label.pack(pady=5)
 
         # Settings frame
 
@@ -48,14 +48,13 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.settings_frame.pack(pady=5)
+        self.settings_frame.pack(pady=3)
 
         # Difficulty selection
 
         tk.Label(
             self.settings_frame,
             text="Difficulty:",
-            font=("Arial", 11),
             bg="#202020",
             fg="white"
         ).grid(row=0, column=0, padx=5)
@@ -81,7 +80,6 @@ class QuizGUI:
         tk.Label(
             self.settings_frame,
             text="Set:",
-            font=("Arial", 11),
             bg="#202020",
             fg="white"
         ).grid(row=0, column=2, padx=5)
@@ -102,7 +100,7 @@ class QuizGUI:
             row=0, column=3, padx=5
         )
 
-        # Apply settings / New Game button
+        # New Game button
 
         self.new_game_button = tk.Button(
             self.settings_frame,
@@ -128,7 +126,7 @@ class QuizGUI:
             wraplength=800
         )
 
-        self.active_settings_label.pack(pady=3)
+        self.active_settings_label.pack(pady=2)
 
         # Player statistics
 
@@ -154,6 +152,23 @@ class QuizGUI:
 
         self.timer_label.pack(pady=3)
 
+        # Skip button
+
+        self.skip_button = tk.Button(
+            self.window,
+            text="Skip (1)",
+            font=("Arial", 11, "bold"),
+            bg="#a36b32",
+            fg="white",
+            disabledforeground="#999999",
+            width=15,
+            height=2,
+            state="disabled",
+            command=lambda: self.use_powerup("skip")
+        )
+
+        self.skip_button.pack(pady=4)
+
         # Question category
 
         self.category_label = tk.Label(
@@ -174,7 +189,7 @@ class QuizGUI:
             font=("Arial", 16),
             bg="#202020",
             fg="white",
-            wraplength=800
+            wraplength=850
         )
 
         self.question_label.pack(pady=3)
@@ -195,11 +210,9 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.answer_frame.pack(pady=5)
+        self.answer_frame.pack(pady=3)
 
         self.answer_buttons = []
-
-        # Create four answer buttons
 
         for i in range(4):
 
@@ -219,7 +232,7 @@ class QuizGUI:
                 row=i // 2,
                 column=i % 2,
                 padx=10,
-                pady=4
+                pady=3
             )
 
             self.answer_buttons.append(button)
@@ -232,7 +245,7 @@ class QuizGUI:
             font=("Arial", 13),
             bg="#202020",
             fg="white",
-            wraplength=800
+            wraplength=850
         )
 
         self.feedback_label.pack(pady=3)
@@ -242,11 +255,11 @@ class QuizGUI:
         self.next_button = tk.Button(
             self.window,
             text="Next Card",
-            font=("Arial", 16),
+            font=("Arial", 15),
             bg="#404040",
             fg="white",
-            command=self.next_action,
-            width=15
+            width=16,
+            command=self.next_action
         )
 
         self.next_button.pack(pady=5)
@@ -303,7 +316,6 @@ class QuizGUI:
         self.stop_timer()
 
         difficulty = self.difficulty_var.get()
-
         set_name = self.set_var.get()
 
         set_code = self.set_options[set_name]
@@ -328,6 +340,8 @@ class QuizGUI:
 
         self.stop_timer()
 
+        self.update_powerups()
+
         self.timer_label.configure(
             text="Time: --",
             fg="white"
@@ -338,9 +352,7 @@ class QuizGUI:
         )
 
         self.image_label.configure(image="")
-
         self.category_label.configure(text="")
-
         self.question_label.configure(text="")
 
         self.feedback_label.configure(
@@ -395,7 +407,7 @@ class QuizGUI:
                 BytesIO(response.content)
             )
 
-            image.thumbnail((500, 220))
+            image.thumbnail((500, 210))
 
             self.photo = ImageTk.PhotoImage(image)
 
@@ -411,11 +423,15 @@ class QuizGUI:
 
             self.start_timer()
 
+            self.update_powerups()
+
         except (requests.RequestException, OSError, ValueError) as error:
 
             self.stop_timer()
 
             self.game.current_question = None
+
+            self.update_powerups()
 
             self.feedback_label.configure(
                 text="Unable to load card. "
@@ -447,12 +463,13 @@ class QuizGUI:
         self.timer_id = None
 
         if self.deadline is None or self.game.answered:
-
             return
 
         self.time_remaining = max(
             0,
-            math.ceil(self.deadline - time.monotonic())
+            math.ceil(
+                self.deadline - time.monotonic()
+            )
         )
 
         if self.time_remaining <= 5:
@@ -500,7 +517,6 @@ class QuizGUI:
         self.stop_timer()
 
         if not self.game.time_expired():
-
             return
 
         self.time_remaining = 0
@@ -522,10 +538,51 @@ class QuizGUI:
         self.finish_question()
 
 
+    def use_powerup(self, powerup):
+
+        if self.deadline is None:
+            return
+
+        if time.monotonic() >= self.deadline:
+
+            self.handle_timeout()
+
+            return
+
+        if not self.game.use_powerup(powerup):
+            return
+
+        correct_answer = (
+            self.game.current_question.correct_answer
+        )
+
+        self.feedback_label.configure(
+            text=f"Question skipped. Answer: {correct_answer}",
+            fg="lightblue"
+        )
+
+        self.finish_question()
+
+
+    def update_powerups(self):
+
+        remaining = self.game.powerups["skip"]
+
+        available = (
+            self.deadline is not None
+            and self.game.can_use_powerup("skip")
+        )
+
+        self.skip_button.configure(
+            text=f"Skip ({remaining})",
+            state="normal" if available else "disabled",
+            bg="#a36b32" if available else "#303030"
+        )
+
+
     def check_answer(self, selected_answer):
 
         if self.deadline is None:
-
             return
 
         if time.monotonic() >= self.deadline:
@@ -539,10 +596,7 @@ class QuizGUI:
         )
 
         if is_correct is None:
-
             return
-
-        self.stop_timer()
 
         correct_answer = (
             self.game.current_question.correct_answer
@@ -568,6 +622,8 @@ class QuizGUI:
 
     def finish_question(self, selected_answer=None):
 
+        self.stop_timer()
+
         correct_answer = (
             self.game.current_question.correct_answer
         )
@@ -576,7 +632,10 @@ class QuizGUI:
 
             if button.cget("text") == correct_answer:
 
-                button.configure(bg="green")
+                button.configure(
+                    bg="green",
+                    disabledforeground="white"
+                )
 
             elif button.cget("text") == selected_answer:
 
@@ -586,10 +645,12 @@ class QuizGUI:
 
         self.update_stats()
 
+        self.update_powerups()
+
         if self.game.is_game_over():
 
-            previous_feedback = self.feedback_label.cget(
-                "text"
+            previous_feedback = (
+                self.feedback_label.cget("text")
             )
 
             self.feedback_label.configure(

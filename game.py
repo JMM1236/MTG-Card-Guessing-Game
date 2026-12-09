@@ -43,24 +43,21 @@ class Game:
         }
     }
 
+    POWERUPS = {
+        "skip": "Skip"
+    }
+
 
     def __init__(self):
 
-        self.player = Player()
-
         self.difficulty = "Normal"
-
         self.selected_set = None
 
         self.card_names = []
-
         self.answer_cards = []
-
         self.card_cache = {}
 
-        self.current_question = None
-
-        self.answered = False
+        self.restart()
 
 
     @property
@@ -74,11 +71,9 @@ class Game:
     def configure_settings(self, difficulty, set_code):
 
         if difficulty not in self.DIFFICULTIES:
-
             raise ValueError("Invalid difficulty.")
 
         self.difficulty = difficulty
-
         self.selected_set = set_code
 
         self.restart()
@@ -97,7 +92,6 @@ class Game:
         if self.selected_set is None:
 
             card_names = get_card_names()
-
             answer_cards = get_answer_cards()
 
         else:
@@ -111,7 +105,6 @@ class Game:
             ))
 
         self.card_names = card_names
-
         self.answer_cards = answer_cards
 
         self.card_cache[self.selected_set] = (
@@ -123,11 +116,9 @@ class Game:
     def new_question(self):
 
         if self.is_game_over():
-
             return None
 
         self.current_question = None
-
         self.answered = False
 
         self.load_card_pool()
@@ -154,7 +145,6 @@ class Game:
             card = Card(card_data)
 
             if not card.artwork:
-
                 continue
 
             try:
@@ -168,7 +158,6 @@ class Game:
                 )
 
             except ValueError:
-
                 continue
 
             self.current_question = question
@@ -178,18 +167,21 @@ class Game:
         return None
 
 
+    def is_question_active(self):
+
+        return (
+            not self.is_game_over()
+            and self.current_question is not None
+            and not self.answered
+        )
+
+
     def submit_answer(self, selected_answer):
 
-        if self.is_game_over():
-
-            return None
-
-        if self.current_question is None or self.answered:
-
+        if not self.is_question_active():
             return None
 
         if selected_answer not in self.current_question.answers:
-
             return None
 
         is_correct = self.current_question.is_correct(
@@ -205,17 +197,33 @@ class Game:
 
     def time_expired(self):
 
-        if self.is_game_over():
-
-            return False
-
-        if self.current_question is None or self.answered:
-
+        if not self.is_question_active():
             return False
 
         self.player.record_answer(False)
 
         self.answered = True
+
+        return True
+
+
+    def can_use_powerup(self, powerup):
+
+        return (
+            self.is_question_active()
+            and powerup == "skip"
+            and self.powerups.get(powerup, 0) > 0
+        )
+
+
+    def use_powerup(self, powerup):
+
+        if not self.can_use_powerup(powerup):
+            return False
+
+        self.answered = True
+
+        self.powerups[powerup] -= 1
 
         return True
 
@@ -232,3 +240,7 @@ class Game:
         self.current_question = None
 
         self.answered = False
+
+        self.powerups = {
+            "skip": 1
+        }
