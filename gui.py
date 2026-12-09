@@ -31,6 +31,18 @@ class QuizGUI:
 
         self.title_label.pack(pady=10)
 
+        # Player statistics
+
+        self.stats_label = tk.Label(
+            self.window,
+            text="",
+            font=("Arial", 14),
+            bg="#202020",
+            fg="gold"
+        )
+
+        self.stats_label.pack(pady=5)
+
         # Question label
 
         self.question_label = tk.Label(
@@ -101,7 +113,7 @@ class QuizGUI:
 
         self.feedback_label.pack(pady=10)
 
-        # Next card button
+        # Next card / Restart game button
 
         self.next_button = tk.Button(
             self.window,
@@ -109,18 +121,24 @@ class QuizGUI:
             font=("Arial", 16),
             bg="#404040",
             fg="white",
-            command=self.load_card,
+            command=self.next_action,
             width=15
         )
 
         self.next_button.pack(pady=10)
 
-        # Load first question
+        # Display initial statistics and load first question
+
+        self.update_stats()
 
         self.load_card()
 
 
     def load_card(self):
+
+        self.next_button.configure(
+            state="disabled"
+        )
 
         self.image_label.configure(image="")
 
@@ -128,6 +146,8 @@ class QuizGUI:
             text="Loading card...",
             fg="white"
         )
+
+        # Reset answer buttons
 
         for button in self.answer_buttons:
 
@@ -141,17 +161,27 @@ class QuizGUI:
 
             question = self.game.new_question()
 
+            # Handle missing artwork
+
             if question is None:
 
                 self.feedback_label.configure(
                     text="Artwork unavailable. Try another card."
                 )
 
+                self.next_button.configure(
+                    state="normal"
+                )
+
                 return
+
+            # Display question
 
             self.question_label.configure(
                 text=question.prompt
             )
+
+            # Download card artwork
 
             response = requests.get(
                 question.card.artwork,
@@ -161,6 +191,8 @@ class QuizGUI:
 
             response.raise_for_status()
 
+            # Open and resize artwork
+
             image = Image.open(
                 BytesIO(response.content)
             )
@@ -168,6 +200,8 @@ class QuizGUI:
             image.thumbnail((500, 300))
 
             self.photo = ImageTk.PhotoImage(image)
+
+            # Display artwork
 
             self.image_label.configure(
                 image=self.photo
@@ -183,10 +217,16 @@ class QuizGUI:
                 text="Unable to load card. Try again."
             )
 
+            self.next_button.configure(
+                state="normal"
+            )
+
             messagebox.showerror("Error", str(error))
 
 
     def check_answer(self, selected_answer):
+
+        # Submit the player's answer
 
         is_correct = self.game.submit_answer(
             selected_answer
@@ -199,6 +239,8 @@ class QuizGUI:
         correct_answer = (
             self.game.current_question.correct_answer
         )
+
+        # Display feedback
 
         if is_correct:
 
@@ -215,6 +257,8 @@ class QuizGUI:
                 fg="red"
             )
 
+        # Change answer button colors
+
         for button in self.answer_buttons:
 
             if button.cget("text") == correct_answer:
@@ -226,6 +270,32 @@ class QuizGUI:
                 button.configure(bg="red")
 
             button.configure(state="disabled")
+
+        # Update player statistics
+
+        self.update_stats()
+
+        # Check whether the game is over
+
+        if self.game.is_game_over():
+
+            self.feedback_label.configure(
+                text=f"Correct answer: {correct_answer}\n"
+                     f"Game Over! Final Score: "
+                     f"{self.game.player.score}",
+                fg="red"
+            )
+
+            self.next_button.configure(
+                text="Restart Game",
+                state="normal"
+            )
+
+        else:
+
+            self.next_button.configure(
+                state="normal"
+            )
 
 
     def display_answers(self, question):
@@ -242,3 +312,29 @@ class QuizGUI:
                 state="normal",
                 command=lambda a=answer: self.check_answer(a)
             )
+
+
+    def update_stats(self):
+
+        player = self.game.player
+
+        self.stats_label.configure(
+            text=f"Score: {player.score} | "
+                 f"Lives: {player.lives} | "
+                 f"Streak: {player.streak}"
+        )
+
+
+    def next_action(self):
+
+        if self.game.is_game_over():
+
+            self.game.restart()
+
+            self.next_button.configure(
+                text="Next Card"
+            )
+
+            self.update_stats()
+
+        self.load_card()

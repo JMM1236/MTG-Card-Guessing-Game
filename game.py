@@ -10,14 +10,22 @@ class Game:
     def __init__(self):
 
         self.player = Player()
+
         self.card_names = []
+
         self.current_question = None
+
         self.answered = False
 
 
     def new_question(self):
 
+        if self.is_game_over():
+
+            return None
+
         self.current_question = None
+
         self.answered = False
 
         if not self.card_names:
@@ -41,6 +49,10 @@ class Game:
 
     def submit_answer(self, selected_answer):
 
+        if self.is_game_over():
+
+            return None
+
         if self.current_question is None or self.answered:
 
             return None
@@ -58,3 +70,18 @@ class Game:
         self.answered = True
 
         return is_correct
+
+
+    def is_game_over(self):
+
+        return self.player.lives <= 0
+
+
+    def restart(self):
+
+        self.player = Player()
+
+        self.current_question = None
+
+        self.answered = False
+
