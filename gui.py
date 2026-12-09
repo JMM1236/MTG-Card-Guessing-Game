@@ -1,13 +1,11 @@
 
 import tkinter as tk
 import requests
-import random
 
 from tkinter import messagebox
 from PIL import Image, ImageTk
 from io import BytesIO
-from scryfall_api import get_random_card, get_card_names
-from card import Card
+from game import Game
 
 
 class QuizGUI:
@@ -15,7 +13,7 @@ class QuizGUI:
     def __init__(self, window):
 
         self.window = window
-        self.card_names = []
+        self.game = Game()
 
         self.window.title("MTG Quiz")
         self.window.geometry("800x750")
@@ -31,9 +29,9 @@ class QuizGUI:
             fg="white"
         )
 
-        self.title_label.pack(pady=20)
+        self.title_label.pack(pady=10)
 
-        # Question
+        # Question label
 
         self.question_label = tk.Label(
             self.window,
@@ -52,7 +50,7 @@ class QuizGUI:
             bg="#202020"
         )
 
-        self.image_label.pack(pady=20)
+        self.image_label.pack(pady=10)
 
         # Answer frame
 
@@ -124,8 +122,6 @@ class QuizGUI:
 
     def load_card(self):
 
-        self.card = None
-
         self.image_label.configure(image="")
 
         self.feedback_label.configure(
@@ -134,6 +130,7 @@ class QuizGUI:
         )
 
         for button in self.answer_buttons:
+
             button.configure(
                 text="",
                 state="disabled",
@@ -142,14 +139,9 @@ class QuizGUI:
 
         try:
 
-            if not self.card_names:
-                self.card_names = get_card_names()
+            question = self.game.new_question()
 
-            card_data = get_random_card()
-
-            self.card = Card(card_data)
-
-            if not self.card.artwork:
+            if question is None:
 
                 self.feedback_label.configure(
                     text="Artwork unavailable. Try another card."
@@ -157,8 +149,12 @@ class QuizGUI:
 
                 return
 
+            self.question_label.configure(
+                text=question.prompt
+            )
+
             response = requests.get(
-                self.card.artwork,
+                question.card.artwork,
                 headers={"User-Agent": "MTGQuiz/1.0"},
                 timeout=15
             )
@@ -179,9 +175,9 @@ class QuizGUI:
 
             self.feedback_label.configure(text="")
 
-            self.display_answers()
+            self.display_answers(question)
 
-        except (requests.RequestException, OSError) as error:
+        except (requests.RequestException, OSError, ValueError) as error:
 
             self.feedback_label.configure(
                 text="Unable to load card. Try again."
@@ -190,29 +186,21 @@ class QuizGUI:
             messagebox.showerror("Error", str(error))
 
 
-    def generate_answers(self):
-
-        correct_answer = self.card.name
-
-        incorrect_pool = [
-            name for name in self.card_names
-            if name != correct_answer
-        ]
-
-        incorrect_answers = random.sample(
-            incorrect_pool, 3
-        )
-
-        answers = incorrect_answers + [correct_answer]
-
-        random.shuffle(answers)
-
-        return answers
-
-
     def check_answer(self, selected_answer):
 
-        if selected_answer == self.card.name:
+        is_correct = self.game.submit_answer(
+            selected_answer
+        )
+
+        if is_correct is None:
+
+            return
+
+        correct_answer = (
+            self.game.current_question.correct_answer
+        )
+
+        if is_correct:
 
             self.feedback_label.configure(
                 text="Correct!",
@@ -223,13 +211,13 @@ class QuizGUI:
 
             self.feedback_label.configure(
                 text="Incorrect! The answer is "
-                     + self.card.name,
+                     + correct_answer,
                 fg="red"
             )
 
         for button in self.answer_buttons:
 
-            if button.cget("text") == self.card.name:
+            if button.cget("text") == correct_answer:
 
                 button.configure(bg="green")
 
@@ -240,13 +228,11 @@ class QuizGUI:
             button.configure(state="disabled")
 
 
-    def display_answers(self):
-
-        answers = self.generate_answers()
+    def display_answers(self, question):
 
         for i in range(4):
 
-            answer = answers[i]
+            answer = question.answers[i]
 
             self.answer_buttons[i].configure(
                 text=answer,
